@@ -1,0 +1,91 @@
+{
+  "_comment": "Per-client configuration for the Bambera backend. Upload this to the client's knowledge base bucket at the key named by BAMBERA_ASSISTANT_CONFIG_KEY (default: assistant.json). The Lambda reads it at request time and caches it for BAMBERA_CACHE_TTL_MS, so editing it does not require a redeploy.",
+
+  "identity": {
+    "name": "Example Cafe",
+    "location": "Bern, Schweiz",
+    "sourceLabel": "Personalhandbuch",
+    "escalation": "die Schichtleitung"
+  },
+
+  "defaultLanguage": "de",
+
+  "sections": {
+    "_comment": "core sections go into every prompt; contextual ones are added only when the question hits one of their keywords. id is the internal name, file is the object key inside BAMBERA_KB_PREFIX, label is what the model sees as the section heading.",
+
+    "core": [
+      { "id": "rezepte_getraenke", "file": "rezepte_getraenke.json", "label": "Getränkerezepte" },
+      { "id": "rezepte_essen", "file": "rezepte_essen.json", "label": "Essensrezepte und Zubereitung" },
+      { "id": "sortiment", "file": "sortiment.json", "label": "Sortiment und Inhaltsangaben" }
+    ],
+
+    "contextual": [
+      {
+        "id": "checklisten",
+        "file": "checklisten_pro_schicht.json",
+        "label": "Checklisten pro Schicht",
+        "keywords": [
+          "schicht", "frühschicht", "abendschicht", "checkliste", "checklist",
+          "aufgabe", "aufgaben", "mise en place", "bestell", "bestellung",
+          "montag", "dienstag", "mittwoch", "donnerstag", "freitag",
+          "shift", "morning shift", "evening shift", "order"
+        ]
+      },
+      {
+        "id": "mitarbeiter",
+        "file": "mitarbeiter.json",
+        "label": "Mitarbeiter-Richtlinien",
+        "keywords": [
+          "mitarbeiter", "personal", "arbeitszeit", "arbeitsplan",
+          "pause", "pausen", "ferien", "ferienplanung",
+          "lohn", "gehalt", "konsumation", "feierabend", "personalrabatt",
+          "hygiene", "händewaschen", "schürze", "kleidung",
+          "pünktlich", "verspätung", "weiterbildung", "sitzung",
+          "employee", "break", "holiday", "salary"
+        ]
+      },
+      {
+        "id": "service",
+        "file": "service.json",
+        "label": "Service-Anweisungen",
+        "keywords": [
+          "reservation", "reservierung", "tisch", "plätze", "kapazität",
+          "kasse", "kartenleser", "bondrucker", "rechnung", "bezahlung",
+          "gutschein", "geld", "banknoten",
+          "jugendschutz", "alter", "unter 16", "unter 18",
+          "reklamation", "beschwerde", "musik", "priorität",
+          "cash register", "payment", "voucher", "complaint"
+        ]
+      },
+      {
+        "id": "notfaelle",
+        "file": "notfaelle.json",
+        "label": "Notfälle und Problemlösungen",
+        "keywords": [
+          "notfall", "notfälle", "notfallnummer", "notruf",
+          "brand", "feuer", "feuerwehr", "einbruch", "überfall", "polizei",
+          "unruhe", "randale", "aggressiv",
+          "lüftung", "sanitär", "wasserschaden", "elektro", "lift",
+          "emergency", "fire", "police", "robbery", "aggressive"
+        ]
+      }
+    ]
+  },
+
+  "propertyFilter": {
+    "_comment": "When a question matches one of these properties, the source section is narrowed to items where that boolean field is true, and the prompt is given the resulting allow-list. This is the allergen safety mechanism: it makes it structurally impossible for the model to name a product that fails the filter. groupsKey/itemsKey/nameKey describe the shape of the source section and default to kategorien/produkte/name.",
+
+    "enabled": true,
+    "sourceSection": "sortiment",
+    "groupsKey": "kategorien",
+    "itemsKey": "produkte",
+    "nameKey": "name",
+
+    "properties": {
+      "glutenfrei": ["glutenfrei", "gluten frei", "gluten free", "gluten-free", "sin gluten", "sans gluten", "ohne gluten"],
+      "laktosefrei": ["laktosefrei", "laktose frei", "lactose free", "lactose-free", "sin lactosa", "sans lactose", "dairy free"],
+      "vegan": ["vegan", "vegano", "vegana", "végétalien"],
+      "vegetarisch": ["vegetarisch", "vegetarian", "vegetariano", "végétarien"]
+    }
+  }
+}

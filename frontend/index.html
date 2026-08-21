@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
-    <title>BAMBERA KI-Assistentin</title>
+    <title>Bambera</title>
     <link rel="stylesheet" href="styles.css">
     
     <!-- Google Fonts -->
@@ -18,8 +18,8 @@
     <div id="login-screen" class="login-screen">
         <div class="login-container">
             <div class="login-header">
-                <h1 class="login-title">Bambera</h1>
-                <p class="login-subtitle">Deine intelligente Kaffeebar-Assistentin</p>
+                <h1 class="login-title" data-bambera="product-name">Bambera</h1>
+                <p class="login-subtitle" data-bambera="subtitle"></p>
             </div>
             
             <form id="login-form" class="login-form">
@@ -29,6 +29,7 @@
                         id="login-username" 
                         class="login-input" 
                         placeholder="Benutzername"
+                        data-i18n-placeholder="usernamePlaceholder"
                         autocomplete="username"
                         required
                     >
@@ -40,6 +41,7 @@
                         id="login-password" 
                         class="login-input" 
                         placeholder="Passwort"
+                        data-i18n-placeholder="passwordPlaceholder"
                         autocomplete="current-password"
                         required
                     >
@@ -48,7 +50,7 @@
                 <div id="login-error" class="login-error hidden"></div>
                 
                 <button type="submit" id="login-btn" class="login-btn">
-                    <span class="login-btn-text">Anmelden</span>
+                    <span class="login-btn-text" data-i18n="loginButton">Anmelden</span>
                     <div class="login-spinner hidden"></div>
                 </button>
             </form>
@@ -56,17 +58,15 @@
             <div class="login-footer">
                 <p class="footer-text">
                     <span>Powered by</span>
-                    <a href="https://kettenki.com" target="_blank" class="footer-link">KettenKI</a>
+                    <a href="https://kettenki.com" target="_blank" class="footer-link" data-bambera="powered-by-link">KettenKI</a>
                 </p>
             </div>
         </div>
     </div>
 
     <!-- Language Switcher -->
-    <div class="language-switcher">
-        <button class="lang-btn active" data-lang="de">DE</button>
-        <button class="lang-btn" data-lang="en">EN</button>
-    </div>
+    <!-- Language Switcher (buttons rendered from config.languages) -->
+    <div class="language-switcher"></div>
 
     <!-- Main Container -->
     <div class="app-container hidden">
@@ -76,9 +76,9 @@
             <div class="empty-state-content">
                 <header class="header">
                     <div class="logo-container">
-                        <h1 class="logo-text">Bambera</h1>
+                        <h1 class="logo-text" data-bambera="product-name">Bambera</h1>
                     </div>
-                    <p class="subtitle" data-i18n="subtitle">Deine intelligente Kaffeebar-Assistentin</p>
+                    <p class="subtitle" data-bambera="subtitle"></p>
                 </header>
                 
                 <!-- Centered Input Box -->
@@ -99,18 +99,8 @@
                     </div>
                 </div>
                 
-                <!-- Example Suggestions (minimal) -->
-                <div class="suggestions">
-                    <button class="suggestion-btn" data-question="Welche Aufgaben muss ich während der Frühschicht erledigen?">
-                        <span class="suggestion-text" data-i18n="example1">Frühschicht Aufgaben</span>
-                    </button>
-                    <button class="suggestion-btn" data-question="Wie bereite ich einen Belle Giselle zu?">
-                        <span class="suggestion-text" data-i18n="example2">Belle Giselle Rezept</span>
-                    </button>
-                    <button class="suggestion-btn" data-question="Welche Zutaten enthält ein Schokoladenkuchen?">
-                        <span class="suggestion-text" data-i18n="example3">Schokoladenkuchen Zutaten</span>
-                    </button>
-                </div>
+                <!-- Starter questions rendered from config.content[lang].suggestions -->
+                <div class="suggestions"></div>
             </div>
         </div>
 
@@ -121,8 +111,8 @@
             <header class="compact-header">
                 <div class="logo-container">
                     <span class="span-compact-logo-location">
-                        <a href="/lumis-assistentin/" style="text-decoration:none"><h1 class="logo-text">Bambera</h1></a>
-                        <span class="location-text">[LUMIS Kaffeebar]</span>
+                        <a href="#" data-bambera="home-link" style="text-decoration:none"><h1 class="logo-text" data-bambera="product-name">Bambera</h1></a>
+                        <span class="location-text" data-bambera="client-name"></span>
                     </span>
                 </div>
             </header>
@@ -158,11 +148,17 @@
     <footer class="footer">
         <p class="footer-text">
             <span data-i18n="poweredBy">Powered by</span> 
-            <span class="footer-link">KettenKI</span>
+            <span class="footer-link" data-bambera="powered-by-link">KettenKI</span>
         </p>
     </footer>
 
     <!-- JavaScript -->
+    <!-- config.js is created from config.example.js per client and is gitignored -->
+    <script src="config.js"></script>
+    <!-- Mock mode only: uncomment after creating mock-responses.js from the
+         example. Left out by default so a live deployment does not request a
+         file that is not there. -->
+    <!-- <script src="mock-responses.js"></script> -->
     <script src="mock.js"></script>
     <script src="script.js"></script>
 </body>

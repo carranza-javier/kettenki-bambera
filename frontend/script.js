@@ -1,30 +1,41 @@
 // ========================================
-// LUMIS KI-Assistentin - With Authentication
+// BAMBERA — client app
+//
+// Everything client specific comes from window.BAMBERA_CONFIG (config.js,
+// created from config.example.js at deploy time). This file holds no client
+// names, endpoints or content.
 // ========================================
 
-// API Configuration
+const CFG = window.BAMBERA_CONFIG;
+
+if (!CFG) {
+    throw new Error('BAMBERA_CONFIG is missing. Copy config.example.js to config.js and fill it in.');
+}
+
 const API_CONFIG = {
-    endpoint: 'https://REDACTED-CLIENT-ENDPOINT.execute-api.eu-central-1.amazonaws.com/ask',
-    loginEndpoint: 'https://REDACTED-CLIENT-ENDPOINT.execute-api.eu-central-1.amazonaws.com/login',
-    timeout: 30000,
+    endpoint: `${CFG.api.baseUrl}${CFG.api.askPath}`,
+    loginEndpoint: `${CFG.api.baseUrl}${CFG.api.loginPath}`,
+    timeout: CFG.api.timeoutMs,
     headers: { 'Content-Type': 'application/json' }
 };
 
+// Storage keys are namespaced per client so two deployments on the same
+// origin do not read each other's tokens.
 const AUTH_CONFIG = {
-    tokenKey: 'lumis_auth_token',
-    tokenExpKey: 'lumis_token_exp'
+    tokenKey: `bambera_${CFG.clientId}_auth_token`,
+    tokenExpKey: `bambera_${CFG.clientId}_token_exp`
 };
 
-const MOCK_ENABLED = false;
+const MOCK_ENABLED = CFG.mockEnabled === true;
 
-// [Rest of translations and configurations remain the same...]
+// Interface chrome. Client-facing copy (subtitle, starter questions) lives in
+// the config, not here.
 const translations = {
     de: {
-        subtitle: 'Deine intelligente Kaffeebar-Assistentin',
         placeholder: 'Frage stellen...',
-        example1: 'Frühschicht Aufgaben',
-        example2: 'Belle Giselle Rezept',
-        example3: 'Schokoladenkuchen Zutaten',
+        usernamePlaceholder: 'Benutzername',
+        passwordPlaceholder: 'Passwort',
+        loginButton: 'Anmelden',
         loading: 'Denkt nach...',
         poweredBy: 'Powered by',
         errorEmpty: 'Bitte gib eine Frage ein.',
@@ -35,11 +46,10 @@ const translations = {
         loginErrorNetwork: 'Verbindungsfehler. Bitte versuche es erneut.'
     },
     en: {
-        subtitle: 'Your intelligent coffee bar assistant',
         placeholder: 'Ask a question...',
-        example1: 'Morning shift tasks',
-        example2: 'Belle Giselle recipe',
-        example3: 'Chocolate cake ingredients',
+        usernamePlaceholder: 'Username',
+        passwordPlaceholder: 'Password',
+        loginButton: 'Sign in',
         loading: 'Thinking...',
         poweredBy: 'Powered by',
         errorEmpty: 'Please enter a question.',
@@ -51,21 +61,16 @@ const translations = {
     }
 };
 
-const exampleQuestions = {
-    de: {
-        example1: 'Welche Aufgaben muss ich während der Frühschicht erledigen?',
-        example2: 'Wie bereite ich einen Belle Giselle zu?',
-        example3: 'Welche Zutaten enthält ein Schokoladenkuchen?'
-    },
-    en: {
-        example1: 'What tasks do I need to complete during the morning shift?',
-        example2: 'How do I prepare a Belle Giselle?',
-        example3: 'What ingredients are in a chocolate cake?'
-    }
-};
-
-let currentLang = 'de';
+let currentLang = CFG.languages[0];
 let isFirstMessage = true;
+
+function t(key) {
+    return translations[currentLang]?.[key] ?? translations[CFG.languages[0]]?.[key] ?? '';
+}
+
+function clientContent() {
+    return CFG.content[currentLang] ?? CFG.content[CFG.languages[0]] ?? {};
+}
 
 // DOM Elements
 const elements = {
@@ -78,23 +83,96 @@ const elements = {
     loginError: document.getElementById('login-error'),
     loginSpinner: document.querySelector('.login-spinner'),
     loginBtnText: document.querySelector('.login-btn-text'),
-    
+
     // Empty State
     emptyState: document.getElementById('empty-state'),
     initialInput: document.getElementById('initial-input'),
     initialSendBtn: document.getElementById('initial-send-btn'),
-    
+
     // Chat State
     chatState: document.getElementById('chat-state'),
     messagesArea: document.getElementById('messages-area'),
     chatInput: document.getElementById('chat-input'),
     chatSendBtn: document.getElementById('chat-send-btn'),
-    
+
     // Common
     appContainer: document.querySelector('.app-container'),
-    langButtons: document.querySelectorAll('.lang-btn'),
-    suggestionBtns: document.querySelectorAll('.suggestion-btn')
+    langSwitcher: document.querySelector('.language-switcher'),
+    suggestionsContainer: document.querySelector('.suggestions'),
+    homeLink: document.querySelector('[data-bambera="home-link"]')
 };
+
+// ========================================
+// Branding / chrome from config
+// ========================================
+
+function applyBranding() {
+    const { productName, clientName, poweredBy } = CFG.branding;
+
+    document.title = `${productName} KI-Assistentin`;
+    document.querySelectorAll('[data-bambera="product-name"]').forEach(el => {
+        el.textContent = productName;
+    });
+
+    document.querySelectorAll('[data-bambera="client-name"]').forEach(el => {
+        if (clientName) {
+            el.textContent = `[${clientName}]`;
+        } else {
+            el.remove();
+        }
+    });
+
+    document.querySelectorAll('[data-bambera="powered-by-link"]').forEach(el => {
+        el.textContent = poweredBy.label;
+        if (el.tagName === 'A' && poweredBy.url) el.href = poweredBy.url;
+    });
+
+    if (elements.homeLink) elements.homeLink.href = CFG.basePath;
+}
+
+function renderLanguageSwitcher() {
+    if (!elements.langSwitcher) return;
+
+    elements.langSwitcher.innerHTML = '';
+    CFG.languages.forEach(lang => {
+        const btn = document.createElement('button');
+        btn.className = 'lang-btn' + (lang === currentLang ? ' active' : '');
+        btn.setAttribute('data-lang', lang);
+        btn.textContent = lang.toUpperCase();
+        btn.addEventListener('click', () => switchLanguage(lang));
+        elements.langSwitcher.appendChild(btn);
+    });
+
+    // Only one language configured: nothing to switch between.
+    if (CFG.languages.length < 2) elements.langSwitcher.classList.add('hidden');
+}
+
+function renderSuggestions() {
+    if (!elements.suggestionsContainer) return;
+
+    const suggestions = clientContent().suggestions ?? [];
+    elements.suggestionsContainer.innerHTML = '';
+
+    suggestions.forEach(({ label, question }) => {
+        const btn = document.createElement('button');
+        btn.className = 'suggestion-btn';
+        btn.setAttribute('data-question', question);
+
+        const span = document.createElement('span');
+        span.className = 'suggestion-text';
+        span.textContent = label;
+        btn.appendChild(span);
+
+        btn.addEventListener('click', () => {
+            const input = getCurrentInput();
+            input.value = question;
+            autoResize(input);
+            setTimeout(handleSend, 300);
+        });
+
+        elements.suggestionsContainer.appendChild(btn);
+    });
+}
 
 // ========================================
 // Authentication
@@ -103,15 +181,15 @@ const elements = {
 function getAuthToken() {
     const token = localStorage.getItem(AUTH_CONFIG.tokenKey);
     const exp = localStorage.getItem(AUTH_CONFIG.tokenExpKey);
-    
+
     if (!token || !exp) return null;
-    
+
     // Check if expired
     if (Date.now() > parseInt(exp)) {
         clearAuthToken();
         return null;
     }
-    
+
     return token;
 }
 
@@ -152,55 +230,55 @@ function showApp() {
 
 async function handleLogin(e) {
     e.preventDefault();
-    
+
     const username = elements.loginUsername.value.trim();
     const password = elements.loginPassword.value;
-    
+
     if (!username || !password) {
-        showLoginError(translations[currentLang].loginError);
+        showLoginError(t('loginError'));
         return;
     }
-    
+
     // Show loading
     elements.loginBtn.disabled = true;
     elements.loginBtnText.classList.add('hidden');
     elements.loginSpinner.classList.remove('hidden');
     elements.loginError.classList.add('hidden');
-    
+
     try {
         const response = await fetch(API_CONFIG.loginEndpoint, {
             method: 'POST',
             headers: API_CONFIG.headers,
             body: JSON.stringify({ username, password })
         });
-        
+
         const data = await response.json();
-        
+
         if (!response.ok) {
             throw new Error(data.message || 'Login failed');
         }
-        
+
         if (!data.token) {
             throw new Error('No token received');
         }
-        
+
         // Save token
         setAuthToken(data.token, data.expiresIn);
-        
+
         // Clear form
         elements.loginUsername.value = '';
         elements.loginPassword.value = '';
-        
+
         // Show app
         showApp();
-        
+
     } catch (error) {
         console.error('Login error:', error);
-        
+
         const errorMsg = error.message.includes('fetch') || error.message.includes('Network')
-            ? translations[currentLang].loginErrorNetwork
-            : translations[currentLang].loginError;
-        
+            ? t('loginErrorNetwork')
+            : t('loginError');
+
         showLoginError(errorMsg);
     } finally {
         elements.loginBtn.disabled = false;
@@ -243,47 +321,46 @@ function getCurrentSendBtn() {
 // ========================================
 
 function updateTranslations() {
-    const t = translations[currentLang];
-    
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (t[key]) el.textContent = t[key];
+        const value = t(key);
+        if (value) el.textContent = value;
     });
-    
+
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
         const key = el.getAttribute('data-i18n-placeholder');
-        if (t[key]) el.placeholder = t[key];
+        const value = t(key);
+        if (value) el.placeholder = value;
     });
-    
-    elements.suggestionBtns.forEach(btn => {
-        const key = btn.querySelector('[data-i18n]')?.getAttribute('data-i18n');
-        if (key && exampleQuestions[currentLang][key]) {
-            btn.setAttribute('data-question', exampleQuestions[currentLang][key]);
-        }
+
+    const subtitle = clientContent().subtitle;
+    document.querySelectorAll('[data-bambera="subtitle"]').forEach(el => {
+        el.textContent = subtitle ?? '';
     });
-    
+
     document.documentElement.lang = currentLang;
 }
 
 function switchLanguage(lang) {
     if (lang === currentLang) return;
     currentLang = lang;
-    
-    elements.langButtons.forEach(btn => {
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-lang') === lang);
     });
-    
+
     updateTranslations();
+    renderSuggestions();
 }
 
 // ========================================
 // API
 // ========================================
 
-async function askLUMIS(question) {
-    if (MOCK_ENABLED && typeof mockAskLUMIS !== 'undefined') {
+async function askAssistant(question) {
+    if (MOCK_ENABLED && typeof mockAsk !== 'undefined') {
         console.log('🎭 MOCK MODE');
-        return mockAskLUMIS(question);
+        return mockAsk(question);
     }
 
     const token = getAuthToken();
@@ -293,7 +370,7 @@ async function askLUMIS(question) {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.timeout);
-    
+
     try {
         const response = await fetch(API_CONFIG.endpoint, {
             method: 'POST',
@@ -304,22 +381,22 @@ async function askLUMIS(question) {
             body: JSON.stringify({ question }),
             signal: controller.signal
         });
-        
+
         clearTimeout(timeoutId);
-        
+
         // Check if unauthorized (token expired)
         if (response.status === 401 || response.status === 403) {
             clearAuthToken();
             showLogin();
             throw new Error('Session expired. Please login again.');
         }
-        
+
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        
+
         return await response.json();
     } catch (error) {
         clearTimeout(timeoutId);
-        
+
         if (error.name === 'AbortError') throw new Error('TIMEOUT');
         if (error.message.includes('fetch')) throw new Error('NETWORK');
         throw error;
@@ -332,20 +409,20 @@ async function askLUMIS(question) {
 
 function formatAnswer(text) {
     if (!text) return '';
-    
+
     let sections = text.split('\n\n');
     let html = '';
-    
+
     sections.forEach(section => {
         section = section.trim();
         if (!section) return;
-        
+
         const lines = section.split('\n');
         const isNumberedList = lines.every(line => {
             const trimmed = line.trim();
             return !trimmed || /^\d+\.|^-/.test(trimmed);
         });
-        
+
         if (isNumberedList && lines.length > 1) {
             html += '<ol>';
             lines.forEach(line => {
@@ -359,7 +436,7 @@ function formatAnswer(text) {
         } else if (section.includes('\n')) {
             const firstLine = lines[0];
             const isHeader = firstLine.endsWith(':') || /^[A-ZÄÖÜ].*:$/.test(firstLine);
-            
+
             if (isHeader && lines.length > 1) {
                 html += `<p><strong>${escapeHtml(firstLine)}</strong></p>`;
                 html += '<ul>';
@@ -383,7 +460,7 @@ function formatAnswer(text) {
             html += `<p>${escapeHtml(section)}</p>`;
         }
     });
-    
+
     return html;
 }
 
@@ -400,10 +477,10 @@ function escapeHtml(text) {
 function createMessageElement(type, content) {
     const msg = document.createElement('div');
     msg.className = `message ${type}`;
-    
+
     const bubble = document.createElement('div');
     bubble.className = 'message-bubble';
-    
+
     if (type === 'loading') {
         bubble.innerHTML = `
             <div class="coffee-cup">
@@ -411,7 +488,7 @@ function createMessageElement(type, content) {
                 <div class="steam"></div>
                 <div class="steam"></div>
             </div>
-            <span class="loading-text">${translations[currentLang].loading}</span>
+            <span class="loading-text">${t('loading')}</span>
         `;
     } else if (type === 'error') {
         const textDiv = document.createElement('div');
@@ -421,16 +498,16 @@ function createMessageElement(type, content) {
     } else {
         const textDiv = document.createElement('div');
         textDiv.className = 'message-text';
-        
+
         if (type === 'assistant') {
             textDiv.innerHTML = formatAnswer(content);
         } else {
             textDiv.textContent = content;
         }
-        
+
         bubble.appendChild(textDiv);
     }
-    
+
     msg.appendChild(bubble);
     return msg;
 }
@@ -488,8 +565,7 @@ function enableInput() {
 }
 
 function getErrorMessage(type) {
-    const t = translations[currentLang];
-    return t[`error${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()}`] || t.errorAPI;
+    return t(`error${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()}`) || t('errorAPI');
 }
 
 // ========================================
@@ -499,40 +575,40 @@ function getErrorMessage(type) {
 async function handleSend() {
     const input = getCurrentInput();
     const question = input.value.trim();
-    
+
     if (!question) {
         const errorMsg = addMessage('error', getErrorMessage('empty'));
         setTimeout(() => removeMessage(errorMsg), 3000);
         return;
     }
-    
+
     if (isFirstMessage) {
         switchToChatState();
     }
-    
+
     addMessage('user', question);
     clearInput();
     disableInput();
-    
+
     const loadingMsg = addMessage('loading', '');
-    
+
     try {
-        const response = await askLUMIS(question);
-        
+        const response = await askAssistant(question);
+
         removeMessage(loadingMsg);
-        
+
         if (!response?.answer) throw new Error('Invalid response');
-        
+
         addMessage('assistant', response.answer);
     } catch (error) {
         console.error('Error:', error);
-        
+
         removeMessage(loadingMsg);
-        
+
         let errorType = 'API';
         if (error.message === 'TIMEOUT') errorType = 'TIMEOUT';
         else if (error.message === 'NETWORK') errorType = 'NETWORK';
-        
+
         addMessage('error', getErrorMessage(errorType));
     } finally {
         enableInput();
@@ -546,7 +622,7 @@ async function handleSend() {
 function initEvents() {
     // Login
     elements.loginForm.addEventListener('submit', handleLogin);
-    
+
     // Initial state
     elements.initialSendBtn.addEventListener('click', handleSend);
     elements.initialInput.addEventListener('keydown', (e) => {
@@ -556,7 +632,7 @@ function initEvents() {
         }
     });
     elements.initialInput.addEventListener('input', () => autoResize(elements.initialInput));
-    
+
     // Chat state
     elements.chatSendBtn.addEventListener('click', handleSend);
     elements.chatInput.addEventListener('keydown', (e) => {
@@ -566,24 +642,30 @@ function initEvents() {
         }
     });
     elements.chatInput.addEventListener('input', () => autoResize(elements.chatInput));
-    
-    // Suggestions
-    elements.suggestionBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const question = btn.getAttribute('data-question');
-            const input = getCurrentInput();
-            input.value = question;
-            autoResize(input);
-            setTimeout(handleSend, 300);
-        });
+}
+
+// ========================================
+// Inactivity Timer (Auto-Logout)
+// ========================================
+
+function initInactivityTimer() {
+    const timeout = CFG.inactivityTimeoutMs;
+    if (!timeout) return;
+
+    let inactivityTimer;
+
+    function resetInactivityTimer() {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = setTimeout(() => {
+            window.location.href = CFG.basePath;
+        }, timeout);
+    }
+
+    ['click', 'touchstart', 'keydown', 'mousemove'].forEach(event => {
+        document.addEventListener(event, resetInactivityTimer, true);
     });
-    
-    // Language
-    elements.langButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            switchLanguage(btn.getAttribute('data-lang'));
-        });
-    });
+
+    resetInactivityTimer();
 }
 
 // ========================================
@@ -591,11 +673,15 @@ function initEvents() {
 // ========================================
 
 function init() {
-    console.log('🚀 LUMIS initialized with authentication');
-    console.log(MOCK_ENABLED ? '🎭 MOCK MODE' : '🌐 PRODUCTION');
-    
+    console.log(`🚀 Bambera initialized for "${CFG.clientId}"`);
+    console.log(MOCK_ENABLED ? '🎭 MOCK MODE' : '🌐 LIVE');
+
+    applyBranding();
+    renderLanguageSwitcher();
+    renderSuggestions();
     updateTranslations();
     initEvents();
+    initInactivityTimer();
     checkAuth();
 }
 
@@ -604,22 +690,3 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
-
-// ========================================
-// Inactivity Timer (Auto-Logout)
-// ========================================
-const INACTIVITY_TIMEOUT = 10 * 60 * 1000; // 10 minutes
-let inactivityTimer;
-
-function resetInactivityTimer() {
-    clearTimeout(inactivityTimer);
-    inactivityTimer = setTimeout(() => {
-        window.location.href = '/lumis-assistentin/';
-    }, INACTIVITY_TIMEOUT);
-}
-
-['click', 'touchstart', 'keydown', 'mousemove'].forEach(event => {
-    document.addEventListener(event, resetInactivityTimer, true);
-});
-
-resetInactivityTimer();

@@ -1,0 +1,16 @@
+# Per-client configuration — never committed to the product repo
+.env
+frontend/config.js
+frontend/mock-responses.js
+
+# Real client knowledge bases and branding belong in the client's bucket,
+# not here. clients/example/ is the committed template.
+clients/*/knowledge-base/*.json
+!clients/example/knowledge-base/*.json
+clients/*/*.webp
+clients/*/*.png
+clients/*/*.jpg
+
+node_modules/
+*.zip
+.DS_Store
